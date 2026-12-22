@@ -62,8 +62,8 @@ void main(){vec3 c=texture(bg,v).rgb;ivec2 g=ivec2(v*grid);vec4 q=texelFetch(tr,
  c+=(th-.5)/200.;o=vec4(c,1.);}`;
 
 const VSP=`#version 300 es
-in vec2 a;uniform vec2 c,res;uniform float r,sc;out vec2 p,scr;
-void main(){p=vec2(a.x,-a.y)*sc;vec2 q=c+a*r*sc;scr=vec2(q.x/res.x,1.-q.y/res.y);gl_Position=vec4(scr*2.-1.,0.,1.);}`;
+in vec2 a;uniform vec2 c,res;uniform float r,sc;uniform vec3 sq;out vec2 p,scr;
+void main(){p=vec2(a.x,-a.y)*sc;vec2 o=a*sc;float along=dot(o,sq.xy);o+=sq.xy*along*sq.z-(o-sq.xy*along)*sq.z*.5;vec2 q=c+o*r;scr=vec2(q.x/res.x,1.-q.y/res.y);gl_Position=vec4(scr*2.-1.,0.,1.);}`;
 const FHALO=HEAD+`in vec2 p,scr;uniform vec3 tint;uniform float glow;uniform sampler2D bg;
 void main(){float d=length(p),e=max(d-.985,0.);if(d<.9)discard;
  float line=exp(-e*46.),near=exp(-e*11.),far=exp(-e*3.4)*(1.-smoothstep(1.4,1.88,d));
@@ -72,34 +72,48 @@ void main(){float d=length(p),e=max(d-.985,0.);if(d<.9)discard;
  float lum=smoothstep(.50,.80,dot(texture(bg,scr).rgb,vec3(.3,.59,.11)));
  vec3 deep=mix(vec3(.08,.12,1.),tint*tint,.35);float A=clamp(line*.55+near*.55+far*.42,0.,1.)*glow;
  o=mix(vec4(c*glow,a*glow*.8),vec4(deep*A,A),lum);}`;
-const FSP=HEAD+`in vec2 p,scr;uniform sampler2D tex,bg;uniform float has,hov,rot,t,glow;uniform vec3 tint;
-vec3 pic(vec2 q){float c=cos(rot),s=sin(rot);q=mat2(c,-s,s,c)*q;return texture(tex,vec2(.5+q.x*.5,.5-q.y*.5)).rgb;}
-// a rendered studio around the ball: the live background, a lit ceiling, a dark floor, two softboxes
+const FSP=HEAD+`in vec2 p,scr;uniform sampler2D tex,bg;uniform float has,hov,rot,t,glow,open;uniform vec3 tint,gaze,lamp;
+vec3 pic(vec2 q){return texture(tex,vec2(.5+q.x*.5,.5-q.y*.5)).rgb;}
+// a rendered studio around the ball: the live background, a lit ceiling, a dark floor
 vec3 env(vec3 d){
  vec3 c=texture(bg,clamp(scr+d.xy*vec2(.30,.42),0.,1.)).rgb;
  c*=mix(.30,1.15,smoothstep(-.55,.5,d.y));
- c+=vec3(.9)*smoothstep(.035,.0,abs(d.y+.10))*.22;            // horizon line
- float key=0.;
- float strip=smoothstep(.0,.03,.055-abs(d.x-.80))*smoothstep(.0,.2,.62-abs(d.y));
- return c+vec3(1.)*key*1.9+mix(tint,vec3(1.),.5)*strip*1.1;}
+ return c+vec3(.9)*smoothstep(.035,.0,abs(d.y+.10))*.18;}
 void main(){
  float d=length(p),aa=fwidth(d)*1.4,edge=1.-smoothstep(1.-aa,1.,d);if(edge<=0.)discard;
- float z=sqrt(max(1.-d*d,0.));vec3 n=vec3(p,z);vec2 dir=d>0.?p/d:vec2(0.);
- // fisheye: the middle swells, the edges are squeezed in
- float k=pow(asin(min(d,.9999))/1.5708,1.18);vec2 q=dir*k*.98;q*=mix(1.,-.4,smoothstep(.93,1.,d));
- float ca=.05*(1.-z);
- vec3 col=has>.5?vec3(pic(q*(1.+ca)).r,pic(q).g,pic(q*(1.-ca)).b):mix(texture(bg,clamp(scr-p*vec2(.16,.24),0.,1.)).rgb,mix(tint,vec3(1.),.35),.45);
- // form shading: key light upper left, core shadow lower right, bounce from the room
- vec3 L=normalize(vec3(-.50,.62,.60));float nl=dot(n,L);
- float shade=mix(.14,1.18,smoothstep(-.42,.88,nl));
- col*=shade;col+=texture(bg,clamp(scr+vec2(p.x,p.y)*.1,0.,1.)).rgb*pow(max(dot(n,normalize(vec3(.55,-.72,.35))),0.),2.6)*.55;
+ float z=sqrt(max(1.-d*d,0.));vec3 n=vec3(p,z);
+ // the eyeball's own axes: gaze is where it looks, so the picture and the iris roll with it
+ vec3 g=gaze,gx=normalize(cross(vec3(0.,1.,0.),g)),gy=cross(g,gx);
+ float cr=cos(rot),sr=sin(rot);vec3 m=vec3(dot(n,gx),dot(n,gy),dot(n,g));m.xy=mat2(cr,-sr,sr,cr)*m.xy;
+ float ang=acos(clamp(m.z,-1.,1.));vec2 md=length(m.xy)>1e-4?normalize(m.xy):vec2(0.);
+ // fisheye wrapped on the sphere; past the edge of the picture it folds back on itself
+ float k=pow(ang/1.5708,1.12)*.94;k=k>1.?2.-k:k;
+ float iris=.50*open,inner=1.-smoothstep(iris-.035,iris,ang);
+ float lens=mix(1.,.80,inner);                                // the pupil is a lens: it magnifies
+ vec2 q=md*k*lens;float ca=.05*(1.-z)+.05*smoothstep(iris*.55,iris,ang)*inner;
+ vec3 col=has>.5?vec3(pic(q*(1.+ca)).r,pic(q).g,pic(q*(1.-ca)).b):mix(texture(bg,clamp(scr-p*vec2(.16,.24)*mix(1.,-1.,inner),0.,1.)).rgb,mix(tint,vec3(1.),.35),.45);
+ // form shading from a lamp fixed above the page, so light slides over a ball as it travels
+ vec3 L=lamp;float nl=dot(n,L);
+ col*=mix(.13,1.18,smoothstep(-.42,.88,nl));
+ vec3 back=normalize(vec3(-L.xy,.35));
+ col+=texture(bg,clamp(scr+p*.1,0.,1.)).rgb*pow(max(dot(n,back),0.),2.6)*.55;
+ // the iris: a raised glass rim, lit on the side facing the lamp and shadowed on the other
+ float w=(ang-iris)/.055,ring=exp(-w*w);
+ vec3 rn=normalize(n+normalize(n-g*dot(n,g)+1e-4)*w*.9);float rl=dot(rn,L);
+ float vis=smoothstep(-.05,.25,n.z);
+ col*=1.-.42*exp(-pow((ang-iris-.09)/.10,2.))*vis;             // contact shadow around the rim
+ col*=1.-.30*inner*smoothstep(iris*.45,iris,ang);              // limbal ring
+ float fib=.5+.5*sin(atan(m.y,m.x)*46.+3.*sin(atan(m.y,m.x)*7.));
+ col+=mix(tint,vec3(1.),.3)*inner*smoothstep(iris*.50,iris*.95,ang)*fib*.17;
+ col=mix(col,mix(tint,vec3(1.),.45+.5*smoothstep(.1,.9,rl)),ring*vis*(.42+.5*smoothstep(-.2,.9,rl)));
  // mirror reflection with fresnel
  vec3 R=reflect(vec3(0.,0.,-1.),n);float f=.07+.93*pow(1.-z,3.2);
- col=mix(col,env(R),clamp(f*.92,0.,1.));col+=max(env(R)-vec3(1.05),0.)*.55;
- vec3 H=normalize(L+vec3(0.,0.,1.));float nh=max(dot(n,H),0.);
- vec2 bx=abs(mat2(.94,.34,-.34,.94)*((p-vec2(-.40,.50))*(1.+.35*d*d)+vec2(0.,.55*(p.x+.4)*(p.x+.4))))-vec2(.17,.05);float box=length(max(bx,0.))+min(max(bx.x,bx.y),0.);
- col+=(1.-smoothstep(.02,.07,box))*(.55+.5*smoothstep(.3,.7,p.y))+exp(-max(box,0.)*9.)*.12;
- col+=pow(nh,42.)*.16;
+ col=mix(col,env(R),clamp(f*.92,0.,1.));
+ // softbox highlight, sitting where this lamp would reflect
+ vec3 H=normalize(L+vec3(0.,0.,1.));vec3 hx=normalize(cross(vec3(0.,1.,0.),H)),hy=cross(H,hx);
+ vec2 bp=mat2(.94,.34,-.34,.94)*vec2(dot(n,hx),dot(n,hy));vec2 bx=abs(bp)-vec2(.17,.055);
+ float box=length(max(bx,0.))+min(max(bx.x,bx.y),0.),front=step(0.,dot(n,H));
+ col+=front*((1.-smoothstep(.02,.07,box))*(.75+3.*bp.y)+exp(-max(box,0.)*9.)*.13);
  // the electric edge
  float rim=smoothstep(.80,1.,d),line=smoothstep(.945,.99,d);
  col+=mix(tint,vec3(1.),.25)*rim*rim*.75*glow;col=mix(col,mix(tint,vec3(1.),.80),line*.88);
@@ -155,7 +169,7 @@ function init(canvas,projects){
  gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  W=innerWidth;H=innerHeight;
  B=projects.map((p,i)=>{const a=rnd(0,6.283),b={i,id:p.id,color:COLORS[i%COLORS.length],size:rnd(.82,1.2),x:rnd(.1,.9)*W,y:rnd(.1,.9)*H,
-   vx:Math.cos(a)*SPEED,vy:Math.sin(a)*SPEED,pace:rnd(.75,1.3),rot:rnd(0,6.28),spin:rnd(-.35,.35),ph:rnd(0,6.28),walk:0,has:0,hov:0,cool:rnd(0,3),bond:null,
+   vx:Math.cos(a)*SPEED,vy:Math.sin(a)*SPEED,pace:rnd(.75,1.3),rot:rnd(0,6.28),spin:rnd(-.35,.35),ph:rnd(0,6.28),walk:0,has:0,hov:0,cool:rnd(0,3),bond:null,boost:0,gx:0,gy:0,look:0,lx:0,ly:0,sx:1,sy:0,sa:0,sv:0,
    tex:texture(1,1,gl.LINEAR,new Uint8Array([225,220,245,255])),legs:[]};
   b.rgb=rgb(b.color);
   for(let j=0;j<HAIRS;j++)b.legs.push({a:j/HAIRS*6.283+rnd(-.09,.09),len:Math.random()<.3?rnd(.55,.95):rnd(.2,.5),ph:rnd(0,6.28),w:rnd(.45,.8),spore:Math.random()<.4,x:b.x,y:b.y,grip:0});
@@ -176,6 +190,8 @@ function walls(b){const m=b.r*1.12;
 function signs(b){for(const q of solid){const m=b.r*1.1,cx=Math.max(q.left,Math.min(b.x,q.right)),cy=Math.max(q.top,Math.min(b.y,q.bottom));
  let dx=b.x-cx,dy=b.y-cy,d=Math.hypot(dx,dy);if(d>=m)continue;if(d<.01){dx=0;dy=1;d=1;b.y=q.bottom}
  const nx=dx/d,ny=dy/d,v=b.vx*nx+b.vy*ny;b.x=cx+nx*m;b.y=cy+ny*m;if(v<0){b.vx-=2*v*nx;b.vy-=2*v*ny}}}
+function kick(b,nx,ny,hit){b.boost=Math.max(b.boost,.55+.45*hit);b.flash=1;b.sx=nx;b.sy=ny;b.sv-=1.1+1.5*hit;
+ const j=SPEED*(.35+.55*hit);b.vx+=nx*j;b.vy+=ny*j;const v=Math.hypot(b.vx,b.vy),top=SPEED*2.9;if(v>top){b.vx*=top/v;b.vy*=top/v}b.look=0}
 function collide(settle){
  for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],b=B[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01,min=(a.r+b.r)*(settle?1.12:1.01);
   if(d>=min)continue;
@@ -183,7 +199,9 @@ function collide(settle){
   a.x-=nx*o*mb/m;a.y-=ny*o*mb/m;b.x+=nx*o*ma/m;b.y+=ny*o*ma/m;
   if(settle)continue;
   const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const k=-1.96*rv/m;a.vx-=k*mb*nx;a.vy-=k*mb*ny;b.vx+=k*ma*nx;b.vy+=k*ma*ny;
-   const sp=(a.vx*ny-a.vy*nx-b.vx*ny+b.vy*nx)*.002;a.spin+=sp;b.spin+=sp;a.flash=b.flash=1}}
+   const sp=(a.vx*ny-a.vy*nx-b.vx*ny+b.vy*nx)*.002;a.spin+=sp;b.spin+=sp;
+   // a real knock, not two balls resting together: both dart off, wobble, and settle over a couple of seconds
+   if(rv<-20&&a.bond!==b.bond||rv<-20&&!a.bond){const hit=Math.min(1,-rv/70);kick(a,-nx,-ny,hit);kick(b,nx,ny,hit)}}}
  if(settle)B.forEach(b=>{walls(b);signs(b)})}
 function grab(){
  for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],b=B[j];
@@ -212,13 +230,26 @@ function placeLegs(b,ease){
   l.x+=(tx-l.x)*ease;l.y+=(ty-l.y)*ease;l.grip+=(g-l.grip)*ease*.7;
   // a foot never lags further than the leg can stretch
   const dx=l.x-b.x,dy=l.y-b.y,d=Math.hypot(dx,dy),mx=b.r*2.6;if(d>mx){l.x=b.x+dx/d*mx;l.y=b.y+dy/d*mx}})}
+// where each eye looks: ahead as it travels, at whoever it is holding, now and then somewhere else,
+// and at you when you point at it
+function watch(b,i,dt){
+ let x,y;const o=b.bond&&(b.bond.a===b?b.bond.b:b.bond.a),sp=Math.hypot(b.vx,b.vy)||1;
+ b.look-=dt;if(b.look<-rnd(4,9)){b.look=rnd(.7,1.8);const a=rnd(0,6.283),m=rnd(.1,.75);b.lx=Math.cos(a)*m;b.ly=Math.sin(a)*m}
+ if(i===hover){x=y=0}
+ else if(o){const d=Math.hypot(o.x-b.x,o.y-b.y)||1;x=(o.x-b.x)/d*.62;y=(o.y-b.y)/d*.62}
+ else if(b.look>0){x=b.lx;y=b.ly}
+ else{const m=Math.min(.68,.42+sp*.0024);x=b.vx/sp*m;y=b.vy/sp*m}
+ const e=1-Math.exp(-(b.look>0||i===hover?7:3.2)*dt);b.gx+=(x-b.gx)*e;b.gy+=(y-b.gy)*e}
 function step(dt){
  B.forEach((b,i)=>{
-  const held=i===hover?.08:1,sp=Math.hypot(b.vx,b.vy)||1,want=SPEED*b.pace*Math.min(1.25,Math.max(.6,W/1300)),k=(want-sp)/sp*(1-Math.exp(-1.1*dt));
+  const held=i===hover?.08:1,sp=Math.hypot(b.vx,b.vy)||1,want=SPEED*b.pace*Math.min(1.25,Math.max(.6,W/1300))*(1+1.5*b.boost),k=(want-sp)/sp*(1-Math.exp(-(1.1+2.4*b.boost)*dt));
   const an=(Math.sin(now*.31*b.pace+b.ph)+Math.sin(now*.17+b.ph*3))*.28*dt,c=Math.cos(an),s=Math.sin(an);
   [b.vx,b.vy]=[(b.vx*c-b.vy*s)*(1+k),(b.vx*s+b.vy*c)*(1+k)];
   b.x+=b.vx*dt*held;b.y+=b.vy*dt*held;b.spin=Math.max(-.7,Math.min(.7,b.spin));
   if(!b.bond)b.rot+=b.spin*dt*held;b.walk+=dt*(2.2+sp*.05)*held;b.cool-=dt;
+  b.boost*=Math.exp(-.95*dt);if(b.boost<.01)b.boost=0;
+  b.sv+=(-190*b.sa-7*b.sv)*dt;b.sa=Math.max(-.085,Math.min(.085,b.sa+b.sv*dt));     // jelly spring
+  watch(b,i,dt);
   b.flash=(b.flash||0)*Math.exp(-2.6*dt);b.hov+=((i===hover?1:0)-b.hov)*(1-Math.exp(-12*dt))});
  hold(dt);collide(false);B.forEach(b=>{walls(b);signs(b)});
  const e=1-Math.exp(-11*dt);B.forEach(b=>placeLegs(b,e))}
@@ -257,11 +288,14 @@ function draw(){
  gl.enable(gl.BLEND);
  const pulse=b=>.72+.2*Math.sin(now*1.3+b.ph)+.3*(b.flash||0)+.25*b.hov;
  useQuad(P.halo);gl.uniform2f(P.halo.u.res,cv.width,cv.height);gl.uniform1f(P.halo.u.sc,1.9);bind(1,T.bg);gl.uniform1i(P.halo.u.bg,1);
- B.forEach(b=>{gl.uniform2f(P.halo.u.c,b.x*DPR,b.y*DPR);gl.uniform1f(P.halo.u.r,b.r*DPR);gl.uniform3fv(P.halo.u.tint,b.rgb);gl.uniform1f(P.halo.u.glow,Math.min(1.15,1.05*pulse(b)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)});
+ B.forEach(b=>{gl.uniform2f(P.halo.u.c,b.x*DPR,b.y*DPR);gl.uniform1f(P.halo.u.r,b.r*DPR);gl.uniform3f(P.halo.u.sq,b.sx,b.sy,b.sa);gl.uniform3fv(P.halo.u.tint,b.rgb);gl.uniform1f(P.halo.u.glow,Math.min(1.15,1.05*pulse(b)));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)});
  drawLegs(l=>l.grip<.35);
  useQuad(P.sp);const u=P.sp.u;gl.uniform2f(u.res,cv.width,cv.height);gl.uniform1f(u.sc,1.02);bind(1,T.bg);gl.uniform1i(u.bg,1);gl.uniform1i(u.tex,0);
  B.forEach(b=>{bind(0,b.tex);gl.uniform2f(u.c,b.x*DPR,b.y*DPR);gl.uniform1f(u.r,b.r*DPR);gl.uniform3fv(u.tint,b.rgb);gl.uniform1f(u.has,b.has);gl.uniform1f(u.hov,b.hov);
-  gl.uniform1f(u.rot,.22*Math.sin(now*.4+b.ph));gl.uniform1f(u.glow,pulse(b));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)});
+  gl.uniform3f(u.sq,b.sx,b.sy,b.sa);gl.uniform3f(u.gaze,b.gx,-b.gy,Math.sqrt(Math.max(.05,1-b.gx*b.gx-b.gy*b.gy)));
+  const lx=(W*.42-b.x)/W*1.5,ly=(b.y+H*.35)/H*.75,ll=Math.hypot(lx,ly,.72);gl.uniform3f(u.lamp,lx/ll,ly/ll,.72/ll);
+  gl.uniform1f(u.open,1+.05*Math.sin(now*.8+b.ph)+.22*b.hov+.16*(b.flash||0));
+  gl.uniform1f(u.rot,.10*Math.sin(now*.4+b.ph));gl.uniform1f(u.glow,pulse(b));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)});
  drawLegs(l=>l.grip>=.35)}
 function advance(dt){now+=dt;const n=Math.ceil(dt/.017);for(let i=0;i<n;i++)step(dt/n);
  trailClock+=dt;while(trailClock>1/TRAIL_HZ){trailClock-=1/TRAIL_HZ;trails()}
