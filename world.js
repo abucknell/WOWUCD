@@ -77,7 +77,7 @@ vec3 pic(vec2 q){return texture(tex,vec2(.5+q.x*.5,.5-q.y*.5)).rgb;}
 // a rendered studio around the ball: the live background, a lit ceiling, a dark floor
 vec3 env(vec3 d){
  vec3 c=texture(bg,clamp(scr+d.xy*vec2(.30,.42),0.,1.)).rgb;
- c*=mix(.30,1.15,smoothstep(-.55,.5,d.y));
+ c*=mix(.42,1.15,smoothstep(-.55,.5,d.y));
  return c+vec3(.9)*smoothstep(.035,.0,abs(d.y+.10))*.18;}
 void main(){
  float d=length(p),aa=fwidth(d)*1.4,edge=1.-smoothstep(1.-aa,1.,d);if(edge<=0.)discard;
@@ -89,12 +89,14 @@ void main(){
  // fisheye wrapped on the sphere; past the edge of the picture it folds back on itself
  float k=pow(ang/1.5708,1.12)*.94;k=k>1.?2.-k:k;
  float iris=.50*open,inner=1.-smoothstep(iris-.035,iris,ang);
- float lens=mix(1.,.80,inner);                                // the pupil is a lens: it magnifies
+ float lens=mix(1.,.88,inner);                                // the pupil is a lens: it magnifies
  vec2 q=md*k*lens;float ca=.05*(1.-z)+.05*smoothstep(iris*.55,iris,ang)*inner;
  vec3 col=has>.5?vec3(pic(q*(1.+ca)).r,pic(q).g,pic(q*(1.-ca)).b):mix(texture(bg,clamp(scr-p*vec2(.16,.24)*mix(1.,-1.,inner),0.,1.)).rgb,mix(tint,vec3(1.),.35),.45);
+ // lift the artwork so dark film stills stay readable inside the glass
+ if(has>.5){col=pow(col,vec3(.74));col=max(mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.22),0.);}
  // form shading from a lamp fixed above the page, so light slides over a ball as it travels
  vec3 L=lamp;float nl=dot(n,L);
- col*=mix(.13,1.18,smoothstep(-.42,.88,nl));
+ col*=mix(.26,1.20,smoothstep(-.42,.80,nl));
  vec3 back=normalize(vec3(-L.xy,.35));
  col+=texture(bg,clamp(scr+p*.1,0.,1.)).rgb*pow(max(dot(n,back),0.),2.6)*.55;
  // the iris: a raised glass rim, lit on the side facing the lamp and shadowed on the other
@@ -105,7 +107,7 @@ void main(){
  col*=1.-.30*inner*smoothstep(iris*.45,iris,ang);              // limbal ring
  float fib=.5+.5*sin(atan(m.y,m.x)*46.+3.*sin(atan(m.y,m.x)*7.));
  col+=mix(tint,vec3(1.),.3)*inner*smoothstep(iris*.50,iris*.95,ang)*fib*.17;
- col=mix(col,mix(tint,vec3(1.),.45+.5*smoothstep(.1,.9,rl)),ring*vis*(.42+.5*smoothstep(-.2,.9,rl)));
+ col=mix(col,mix(tint,vec3(1.),.45+.5*smoothstep(.1,.9,rl)),ring*vis*(.30+.48*smoothstep(-.2,.9,rl)));
  // mirror reflection with fresnel
  vec3 R=reflect(vec3(0.,0.,-1.),n);float f=.07+.93*pow(1.-z,3.2);
  col=mix(col,env(R),clamp(f*.92,0.,1.));
