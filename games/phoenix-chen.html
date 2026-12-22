@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northbound</title>
+<meta name="claude:search" content="A short piece of interactive fiction set on one late-night metro ride. The reader makes choices for a young woman riding home, six stops to her station, as a stranger's harassment escalates; the ending is the same whatever she chooses. Charcoal and pale grey palette with a red line map and a clock that advances with each stop. A choice-based story about inevitability, like a Twine game.">
+<style>
+/* VOICE occasion, hushed: literary fiction about powerlessness
+   IDEA a metro car at night: the line map above the door, the black window, the stop counter
+   PICTURE line map with a train marker that only moves one way
+   COLOUR charcoal ground #242424, pale grey ink #dedede, line red as the one accent
+   TYPE Helvetica for interface + Georgia for story and choices
+   LAYOUT header and map across the top, prose column below; same order on a phone */
+:root{color-scheme:dark;--bg:#242424;--panel:#2e2e2e;--ink:#dedede;--dim:#9a9a9a;--line:#e5484d;--glow:#dedede;--rule:#3a3a3a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:17px/1.65 Georgia,"Times New Roman",serif;overflow-x:clip}
+.sign{font-family:Helvetica,Arial,sans-serif}
+.band{padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;padding-top:22px;padding-bottom:10px}
+h1{font:600 clamp(32px,5vw,46px)/1.05 Helvetica,Arial,sans-serif;letter-spacing:-.02em;margin:0}
+.meta{color:var(--dim);font-size:15px;white-space:nowrap}
+</style>
+<header class="band">
+  <h1>Northbound</h1>
+  <div class="meta sign"><span id="ride">Ride 1</span> · <span id="left">6 stops to Fremont St</span></div>
+</header>
+
+<style>
+.map{padding-top:18px;padding-bottom:22px}
+.track{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.track::before{content:"";position:absolute;left:calc(100%/14);right:calc(100%/14);top:9px;height:4px;background:var(--line);border-radius:2px}
+.stop{position:relative;text-align:center;font:500 13px/1.25 Helvetica,Arial,sans-serif;color:var(--dim)}
+.dot{display:block;width:22px;height:22px;margin:0 auto 14px;border-radius:50%;background:var(--bg);border:4px solid var(--line);position:relative;z-index:1;transition:background .6s,transform .6s}
+.stop.past .dot{background:var(--line)}
+.stop.cur{color:var(--ink)}
+.stop.cur .dot{background:var(--glow);border-color:var(--glow);transform:scale(1.25);box-shadow:0 0 0 6px color-mix(in srgb,var(--glow) 18%,transparent)}
+.stop.last{color:var(--ink)}
+@media(max-width:600px){.stop span{visibility:hidden}.stop.cur span,.stop.last span{visibility:visible}.stop:not(.cur):not(.last) span{height:0;display:block}}
+</style>
+<nav class="map band" aria-label="Line map">
+  <div class="track" id="track"></div>
+</nav>
+
+
+<style>
+main{max-width:680px;margin:0 auto;padding-top:clamp(28px,5vw,52px);padding-bottom:72px}
+.where{font:600 15px/1.2 Helvetica,Arial,sans-serif;color:var(--line);margin:0 0 18px}
+#text p{margin:0 0 1.05em;opacity:0;transform:translateY(6px);animation:in .7s ease forwards}
+#text p.phone{font-family:Helvetica,Arial,sans-serif;font-size:16px;background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:12px 16px}
+#text p.hush{color:var(--dim)}
+#text p.gap{height:2.4em}
+@keyframes in{to{opacity:1;transform:none}}
+.choices{display:grid;gap:10px;margin-top:28px}
+.choice{font:17px/1.4 Georgia,"Times New Roman",serif;text-align:left;color:var(--ink);background:transparent;border:1px solid #4a4a4a;border-radius:10px;padding:13px 16px;min-height:48px;cursor:pointer;transition:border-color .2s,background .2s,color .6s}
+.choice:hover{border-color:var(--glow);background:var(--panel)}
+.choice:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+.choice small{display:block;font-family:Helvetica,Arial,sans-serif;color:var(--dim);font-size:13px;margin-top:3px}
+.choice.fade{color:transparent}
+.nd{display:inline-flex;align-items:center;gap:5px;color:#ff453a;font-size:14px;line-height:17px;margin-top:4px}.nd i{display:flex;align-items:center;justify-content:center;flex:none;width:17px;height:17px;border-radius:50%;background:#ff453a;color:#fff;font:700 12px/1 Helvetica,Arial,sans-serif;font-style:normal}
+.ledger{list-style:none;padding:0;margin:0 0 1.2em}
+.ledger li{padding:6px 0;border-bottom:1px solid var(--rule)}
+</style>
+<main class="band">
+  <p class="where" id="where">Civic Center</p>
+  <div id="text" aria-live="polite"></div>
+  <div class="choices" id="choices"></div>
+</main>
+
+<script>
+{
+const STOPS=["Civic Center","Market & 5th","Delancey","Ashby","Holt Park","Ninth Ave","Fremont St"];
+const KEY="northbound-v1";
+let mem={rides:1,tried:[]};
+try{const m=JSON.parse(localStorage.getItem(KEY)||"null");if(m&&m.rides)mem=m}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mem))}catch(e){}};
+let st={p:"platform",f:{},log:[]};
+const helper=s=>s.f.moved?"the man in scrubs":"the guy in the headphones";
+const ph=t=>({cls:"phone",t});
+const hush=t=>({cls:"hush",t});
+
+const P={
+platform:{stop:0,time:"11:48 p.m.",t:s=>[
+  "The platform at Civic Center smells like brake dust and wet concrete. You closed the bakery tonight, and your feet hurt in the specific way that means Friday.",
+  ...(mem.rides>1?[hush("The tiles, the hum, the gray coat. You have the feeling you have stood exactly here before, and that it did not go well.")]:[]),
+  ph("<b>Ma:</b> Are you on the train? Text me when you get home."),
+  "Down the platform, a man in a gray coat stands too close to the yellow line, rocking on his heels. He isn't looking at anything. Then he is looking at you.",
+  "The train's light spreads across the tunnel wall."],
+ c:[{l:"Board the nearest car",to:"car",set:"near"},{l:"Walk to the front, by the operator's cab",to:"front",set:"front"},{l:"Let this one go and wait for the next train",to:"wait",set:"wait"}]},
+front:{stop:0,time:"11:48 p.m.",t:()=>[
+  "You walk the length of the platform, past the gray coat, not hurrying, not <em>not</em> hurrying. The front car is nearly empty.",
+  "The operator's cab is a closed door with a dark window. You knock, lightly. Nobody answers. Through the gap at the bottom you can see the blue light of a screen and nothing else.",
+  "You sit in the first row. A moment later the doors at the far end of the car slide open and shut, and when you look, the gray coat is sitting down."],
+ c:[{l:"The doors close",to:"car"}]},
+wait:{stop:0,time:"11:48 p.m.",t:()=>[
+  "You step back from the edge. The train sighs open, waits, and you don't move. The man in the gray coat doesn't get on either.",
+  "The board above you blinks: NEXT TRAIN 34 MIN. Then it flickers, and reads NOW ARRIVING.",
+  "Another train. The same scuffed doors, the same ad for an injury lawyer, the same dent by the handle. It is the same train. You get on because there is nothing else to do with your body.",
+  "So does he."],
+ c:[{l:"The doors close",to:"car"}]},
+car:{stop:0,time:"11:49 p.m.",where:"Leaving Civic Center",t:s=>[
+  "The car smells like someone's fries. There are five of you: a guy in a hoodie with big headphones, an older woman with a folding cart full of oranges, you, and him, at the far end, under the light that keeps flickering.",
+  "He's talking quietly to no one. You can't make out the words, only the rhythm, and it keeps speeding up.",
+  "Six stops. Fourteen minutes.",
+  "Your lock screen shows two things: your mother's text, still unanswered, and a news alert."],
+ c:[{l:"Reply to Ma",to:"reply",set:"drafted"},{l:"Look at the news alert",to:"alert",set:"alert"},{l:"Put the phone away and watch the window",to:"reflect",set:"reflect"}]},
+reply:{stop:0,time:"11:49 p.m.",t:()=>[
+  "You type with one thumb.",
+  ph("on the train, almost home"),
+  "You hit send. The blue bar at the top of the conversation creeps halfway across and stops there. One bar of signal, then none. The tunnel takes it.",
+  "You leave the phone face up in your lap, the bar still stuck halfway."],
+ c:[{l:"Market & 5th",to:"s1"}]},
+alert:{stop:0,time:"11:49 p.m.",t:()=>[
+  ph("<b>Breaking:</b> Woman attacked on transit platform; suspect had prior…"),
+  "You don't open it. You don't need to. You know the shape of these stories: the security-camera still, her age, the word <em>random</em>. Your mother forwards them to the family group chat with no caption, and an hour later sends a sticker of a cat waving goodnight.",
+  "You lock the phone. Your thumb is cold."],
+ c:[{l:"Market & 5th",to:"s1"}]},
+reflect:{stop:0,time:"11:50 p.m.",t:()=>[
+  "In the black window your face floats over the passing tunnel. Tired. Your mother's mouth. Hair coming loose from the bun.",
+  "Behind your reflection, at the far end of the car, his reflection is turned toward you. In the glass the two of you can look at each other without either of you admitting it."],
+ c:[{l:"Market & 5th",to:"s1"}]},
+s1:{stop:1,time:"11:51 p.m.",t:()=>[
+  "The doors open on an empty platform. The woman with the oranges gets off without looking back. Nobody gets on.",
+  "He says it loud enough this time. Something about people like you. Something about going back where you came from, as if you came from anywhere but the hospital eleven blocks from here.",
+  "The guy in the headphones doesn't move."],
+ c:[{l:"Move to the next car",to:"move",set:"moved"},{l:"Keep your eyes down",to:"down",set:"down"},{l:"Say something back",to:"speak",set:"speak"}]},
+move:{stop:1,time:"11:52 p.m.",t:()=>[
+  "You walk to the end of the car, to the door between cars. EMERGENCY USE ONLY. You pull it anyway. Locked.",
+  "At Delancey you step off and into the next car down, quick, the way you've practiced in your head a hundred times. A man in scrubs is asleep against the window. The doors close. You breathe.",
+  "Through the little window between cars you watch him stand, walk to the door, try the handle the way you did."],
+ c:[{l:"Delancey",to:"s2"}]},
+down:{stop:1,time:"11:51 p.m.",t:()=>[
+  "You look at your shoes. You count the seams in the floor. You're good at this. You've been practising since you were eight and a boy on the bus pulled the corners of his eyes back.",
+  "Your mother always said that if you don't react, they get bored. You don't react. He doesn't get bored."],
+ c:[{l:"Delancey",to:"s2"}]},
+speak:{stop:1,time:"11:51 p.m.",t:()=>[
+  "“Excuse me?” Your voice comes out smaller than it sounded in your head.",
+  "He smiles like you've handed him something. Nobody looks up. The car rocks around a curve, the lights stutter, and now everyone in the car is pretending not to hear either of you."],
+ c:[{l:"Delancey",to:"s2"}]},
+s2:{stop:2,time:"11:53 p.m.",t:s=>[
+  s.f.moved?"The doors open. He steps off his car and into yours, and sits down three seats closer than before.":"He hasn't stopped. The words have gone low again, which is worse.",
+  "You think: get someone. Anyone."],
+ c:[{l:"Ask the other passenger for help",to:"ask",set:"ask"},{l:"Press the emergency intercom",to:"intercom",set:"intercom"},{l:"Get off at the next stop",to:"getoff",set:"getoff"}]},
+ask:{stop:2,time:"11:54 p.m.",t:s=>[
+  `You lean toward ${helper(s)}. “Sorry, that guy, could you…”`,
+  s.f.moved?"He opens his eyes, looks down the car, looks back at you.":"He pulls out one earbud, looks down the car, looks back at you.",
+  "“Just ignore him,” he says, kindly enough. “He's harmless.”",
+  "At Ashby he gets off without looking at you."],
+ c:[{l:"Ashby",to:"s3"}]},
+intercom:{stop:2,time:"11:54 p.m.",t:()=>[
+  "By the door there's a red button under a sticker: PASSENGER EMERGENCY INTERCOM. You press it. Static. Then a voice, bored and far away: “Operator, go ahead.”",
+  "You say: there's a man, he's saying things, I think he's going to…",
+  "“Is anyone hurt?” No. Not yet. “I'll notify transit police at the next available station. Please keep away from the individual.”",
+  "The speaker clicks off. There is nowhere in the car that is away from him."],
+ c:[{l:"Ashby",to:"s3"}]},
+getoff:{stop:3,time:"11:56 p.m.",t:()=>[
+  "You stand while the train is still braking, bag on your shoulder, and walk to the doors. Three steps away. Two.",
+  "The chime sounds. The doors close in your face with a small rubber kiss.",
+  "Through the glass, Ashby slides away: a vending machine, an empty bench, a man pushing a broom."],
+ c:[{l:"The train pulls away",to:"s3"}]},
+s3:{stop:3,time:"11:56 p.m.",t:s=>[
+  `The train pulls out of Ashby. ${s.f.ask?"":"The other passenger got off there. "}It's the two of you now.`,
+  "The tunnel goes on and on. The lights in the car buzz at a pitch you've never noticed before."],
+ c:[{l:"Call Ma",to:"call",set:"voicemail"},{l:"Text a friend",to:"friend",set:"friend"},{l:"Get your keys out",to:"keys",set:"keys"}]},
+call:{stop:3,time:"11:57 p.m.",t:()=>[
+  "It rings and rings. She's asleep; she gets up at five. Her voicemail is her own voice reading the number slowly, in English, the way she practiced.",
+  "“Hi Ma,” you say, and make your voice normal, which takes everything you have. “I'm on the train. Almost home. Go back to sleep.”"],
+ c:[{l:"Holt Park",to:"s4"}]},
+friend:{stop:3,time:"11:57 p.m.",t:()=>[
+  ph("<b>You:</b> weird guy on the train, kind of scared lol"),
+  "The dots appear. Disappear. Appear.",
+  ph("<b>Dani:</b> omg be careful!! share ur location"),
+  "You do. A small blue dot, moving north through nothing."],
+ c:[{l:"Holt Park",to:"s4"}]},
+keys:{stop:3,time:"11:57 p.m.",t:()=>[
+  "You thread your keys between your fingers the way a girl at freshman orientation showed everyone, laughing, like it was a party trick.",
+  "The metal warms in your fist. You have no idea whether you could actually use them."],
+ c:[{l:"Holt Park",to:"s4"}]},
+s4:{stop:4,time:"11:58 p.m.",t:()=>[
+  "Nobody gets on. Nobody ever gets on at Holt Park at this hour; you knew that. Three years on this line, and you know which side the doors open on at every stop and that the escalator at Fremont has been broken since spring.",
+  "He stands up.",
+  "He doesn't come toward you yet. He holds the pole and sways with the train and watches you, like you're a stop he's waiting for."],
+ c:[{l:"Stand by the doors, ready",to:"s5",set:"ready"},{l:"Stay in your seat",to:"s5",set:"seat"},{l:"Look him in the eye",to:"s5",set:"eye"}]},
+s5:{stop:5,time:"12:00 a.m.",t:s=>[
+  s.f.ready?"You stand by the doors with your hand on the cold bar.":s.f.seat?"You stay in your seat. Your legs have opinions about this. You overrule them.":"You meet his eyes. They're pale and bored, and he doesn't blink.",
+  "Ninth Avenue comes and goes. One more stop. You watch the tunnel wall for the Fremont sign.",
+  "You think about the rice cooker clicking over to warm. You think about your bed. One more stop, then the stairs, then three blocks, then the door, then the lock."],
+ c:[{l:"Fremont St",to:"home"}]},
+home:{stop:6,time:"12:02 a.m.",t:()=>[
+  "The doors open. You step out onto the platform and the air is cold and real and you almost laugh.",
+  "Behind you, the doors don't close right away."],
+ c:[{l:"Run for the stairs",to:"end",set:"run"},{l:"Walk fast. Don't look back.",to:"end",set:"walk"},{l:"Turn around",to:"end",set:"turn"}],collapse:true}
+};
+
+const LEDGER={near:"got on the nearest car",front:"walked to the front of the train, by the operator",wait:"let a train go by",drafted:"texted her mother that she was almost home",alert:"didn't open the news alert",reflect:"watched him in the window",moved:"changed cars",down:"kept her eyes down",speak:"said something back",ask:"asked a stranger for help",intercom:"called the operator",getoff:"tried to get off early",voicemail:"left her mother a voicemail",friend:"shared her location with a friend",keys:"held her keys between her fingers",ready:"stood by the doors",seat:"stayed in her seat",eye:"looked him in the eye",run:"kept going",walk:"kept going",turn:"kept going"};
+
+const $=id=>document.getElementById(id);
+const track=$("track"),text=$("text"),box=$("choices");
+
+function drawMap(cur){
+  track.innerHTML=STOPS.map((n,i)=>`<div class="stop${i<cur?" past":""}${i===cur?" cur":""}${i===6?" last":""}"><i class="dot"></i><span>${n}</span></div>`).join("");
+  const left=6-cur;
+  $("left").textContent=left?`${left} stop${left>1?"s":""} to Fremont St`:"Fremont St";
+  $("ride").textContent=`Ride ${mem.rides}`;
+}
+const delay=matchMedia("(prefers-reduced-motion:reduce)").matches?0:1;
+
+function paint(paras){
+  text.innerHTML=paras.map((p,i)=>{const o=typeof p==="string"?{t:p}:p;return `<p class="${o.cls||""}" style="animation-delay:${i*.35*delay}s">${o.t}</p>`}).join("");
+}
+function go(id){
+  st.p=id;
+  if(id==="end")return ending();
+  const n=P[id];
+  drawMap(n.stop);
+  $("where").textContent=`${n.where||STOPS[n.stop]} · ${n.time}`;
+  paint(n.t(st));
+  const cs=typeof n.c==="function"?n.c(st):n.c;
+  box.innerHTML=cs.map((c,i)=>{const tried=c.set&&mem.rides>1&&mem.tried.includes(id+":"+i);return `<button class="choice" data-i="${i}">${c.l}${tried?"<small>You tried this.</small>":""}</button>`}).join("");
+  box.querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
+    const c=cs[+b.dataset.i];
+    if(c.set){st.f[c.set]=true;st.log.push(c.set)}
+    if(!mem.tried.includes(id+":"+b.dataset.i))mem.tried.push(id+":"+b.dataset.i);
+    save();window.scrollTo({top:0,behavior:delay?"smooth":"auto"});go(c.to);
+  });
+  if(n.collapse){
+    setTimeout(()=>{box.querySelectorAll(".choice").forEach(b=>b.classList.add("fade"))},1800*delay+400);
+    setTimeout(()=>{box.querySelectorAll(".choice").forEach(b=>{b.textContent="Keep going.";b.classList.remove("fade")})},2400*delay+600);
+  }
+}
+function ending(){
+  drawMap(6);
+  $("where").textContent="Fremont St · 12:02 a.m.";
+  box.innerHTML="";
+  const seen=[...new Set(st.log.map(k=>LEDGER[k]).filter(Boolean))];
+  const msg=st.f.drafted?ph("<b>To Ma:</b> on the train, almost home<br><span class='nd'><i>!</i> Not Delivered</span>"):ph("<span style='color:var(--dim)'>Messages · 11:48 PM</span><br><b>Ma</b><br>Are you on the train? Text me when you get home.");
+  const parts=[
+    "You hear the footsteps before you understand them.",
+    "Then you understand them.",
+    {cls:"gap",t:""},
+    hush("Lin Chen, 21, was on her way home from work. She closed the bakery on Fridays."),
+    "On the ride home, she:",
+    {t:`</p><ul class="ledger">${seen.map(l=>`<li>${l}</li>`).join("")}</ul><p style="display:none">`},
+    "Each of these was a reasonable thing to do, and none of them changed what happened at Fremont Street.",
+    msg
+  ];
+  paint(parts);
+  text.querySelectorAll("p").forEach((p,i)=>p.style.animationDelay=`${(i<2?i*1.6:2.6+i*.6)*delay}s`);
+  const ul=text.querySelector(".ledger");if(ul){ul.style.opacity=0;ul.style.transition="opacity 1s";setTimeout(()=>ul.style.opacity=1,5200*delay)}
+  setTimeout(()=>{
+    box.innerHTML=`<button class="choice" id="again">Ride again</button>`;
+    $("again").onclick=()=>{mem.rides++;save();st={p:"platform",f:{},log:[]};window.scrollTo({top:0});go("platform")};
+  },8000*delay+300);
+}
+
+const start=d=>{if(d&&d.p&&(P[d.p]||d.p==="end")){st=d}go(st.p)};
+window.claude?.hot?.snapshot?.(()=>st);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
