@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WOWUCD</title>
+<meta name="description" content="Final projects from Ways of Worlding, ART 113 at UC Davis.">
+<link rel="preload" href="fonts/FKRasterGroteskCompact-Smooth.otf" as="font" type="font/otf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world" aria-hidden="true"></canvas>
+<header>
+  <h1><a href="#">WOWUCD</a></h1>
+  <nav><a href="#about">About</a></nav>
+</header>
+<ul id="index" aria-label="Final projects"></ul>
+<div id="tip" aria-hidden="true"></div>
+<main id="panel" role="dialog" aria-modal="true" aria-labelledby="p-title" hidden>
+  <div id="stage"></div>
+  <article id="bubble">
+    <div id="scroll" tabindex="0">
+      <h2 id="p-title"></h2>
+      <p id="p-name"></p>
+      <div id="p-text"></div>
+    </div>
+  </article>
+  <a id="close" href="#" aria-label="Close">×</a>
+</main>
+<script src="projects.js"></script>
+<script src="world.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+@font-face{font-family:Raster;src:url(fonts/FKRasterGroteskCompact-Smooth.otf) format("opentype");font-display:swap}
+:root{--ink:#14122b;--paper:#fbfaff;--c:#1f3bff;--gut:clamp(16px,2.4vw,36px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#d9d2f5;color:var(--ink);font:400 17px/1.5 Raster,"Helvetica Neue",Arial,sans-serif}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+[hidden]{display:none!important}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+
+header{transition:opacity .3s;position:fixed;inset:0 0 auto;z-index:4;padding:calc(var(--gut)*.7) var(--gut);display:flex;justify-content:space-between;align-items:baseline;pointer-events:none}
+header a{pointer-events:auto;text-decoration:none}
+header[inert]{opacity:0}
+h1{margin:0;font-weight:400;font-size:clamp(30px,3.4vw,52px);line-height:1}
+nav a{font-size:clamp(20px,1.7vw,26px);line-height:1;padding:10px 0}
+nav a:hover{text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:2px}
+
+#tip{position:fixed;left:0;top:0;z-index:5;pointer-events:none;max-width:min(340px,80vw);padding:8px 12px 9px;background:var(--paper);border-radius:12px;box-shadow:5px 5px 0 var(--c);font-size:20px;line-height:1.15;opacity:0;transition:opacity .15s}
+#tip.on{opacity:1}
+h1,h2,#p-name,nav,#tip,.parts{word-spacing:.12em}
+#tip span{display:block;font-size:16px;margin-top:3px}
+
+/* keyboard and screen-reader route to every project; appears when focused */
+#index{position:fixed;left:var(--gut);bottom:var(--gut);margin:0;padding:0;list-style:none;z-index:6}
+#index a{position:absolute;left:0;bottom:0;width:max-content;max-width:80vw;padding:10px 14px;background:var(--paper);border-radius:12px;clip-path:inset(50%);opacity:0}
+#index a:focus{clip-path:none;opacity:1}
+/* no WebGL: a plain list */
+.flat #index{position:static;padding:110px var(--gut) var(--gut);height:100%;overflow:auto}
+.flat #index a{position:static;display:inline-block;clip-path:none;opacity:1;margin-bottom:12px}
+
+/* project view */
+#panel{position:fixed;inset:0;z-index:10;padding:calc(var(--gut)*1.2) calc(var(--gut) + 44px) calc(var(--gut)*1.2 + 10px) var(--gut);display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:clamp(24px,3vw,52px);align-items:center;
+  clip-path:circle(var(--r,0px) at var(--x,50%) var(--y,50%));transition:clip-path .65s cubic-bezier(.2,.75,.2,1)}
+#panel.open{--r:150vmax}
+#panel.about{grid-template-columns:minmax(0,760px);justify-content:center}
+#stage{min-width:0;height:100%;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.about #stage{display:none}
+.frame{position:relative;min-height:0;display:flex;justify-content:center;align-items:center}
+.frame video{display:block;max-width:100%;width:100%;max-height:calc(100dvh - 150px);background:#000;border-radius:10px}
+.frame.game{flex:1}
+.frame iframe{width:100%;height:100%;border:0;border-radius:10px;background:#000}
+.frame.image{border-radius:10px;max-height:100%}
+.frame.image img{display:block;max-width:100%;max-height:calc(100dvh - 130px);border-radius:10px;cursor:zoom-in}
+.frame.image.zoom{overflow:auto;display:block;overscroll-behavior:contain}
+.frame.image.zoom img{max-width:none;max-height:none;width:max(240%,1800px);cursor:zoom-out}
+.parts{display:flex;flex-wrap:wrap;gap:10px}
+.parts button{font:inherit;font-size:18px;line-height:1;color:var(--ink);background:var(--paper);border:0;border-radius:99px;padding:11px 16px 12px;cursor:pointer}
+.parts button[aria-pressed=true]{background:var(--c);color:var(--on,#fff)}
+.parts button:not([aria-pressed=true]):hover{box-shadow:inset 0 0 0 2px var(--c)}
+
+#bubble{position:relative;min-height:0;max-height:100%;display:flex;background:var(--paper);border-radius:26px;box-shadow:14px 14px 0 var(--c)}
+/* the electronic edge: two glows, breathing at different rates */
+#bubble::before,#bubble::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+#bubble::before{box-shadow:0 0 0 2px var(--c),0 0 14px 1px var(--c),inset 0 0 12px -2px var(--c);animation:pulse 3.4s ease-in-out infinite}
+#bubble::after{box-shadow:0 0 44px 6px var(--c);opacity:.3;animation:hum 5.3s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.45}46%{opacity:1}50%{opacity:.7}53%{opacity:1}}
+@keyframes hum{0%,100%{opacity:.12}50%{opacity:.5}}
+#scroll{overflow:auto;padding:clamp(22px,2.4vw,38px);border-radius:inherit;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--c) transparent}
+#scroll:focus{outline:none}
+h2{margin:0;font-weight:400;font-size:clamp(30px,3vw,46px);line-height:1.04;text-wrap:balance;overflow-wrap:break-word}
+#p-name{margin:10px 0 0;font-size:22px;line-height:1.2}
+#p-text{margin-top:26px;letter-spacing:.022em;word-spacing:.14em}
+#p-text p{margin:0 0 1em}
+#p-text p:last-child{margin-bottom:0}
+#p-text .lead{font-size:1.4em;line-height:1.28}
+#p-text .notes{font-size:15px;overflow-wrap:anywhere}
+#close{position:absolute;right:calc(var(--gut)*.7);top:calc(var(--gut)*.7);width:44px;height:44px;display:grid;place-items:center;font-size:34px;line-height:1;text-decoration:none;border-radius:50%;background:var(--paper)}
+#close:hover{background:var(--ink);color:var(--paper)}
+
+@media (max-width:860px){
+  #panel,#panel.about{display:block;overflow:auto;padding:72px 18px 40px 18px}
+  #stage{height:auto;margin-bottom:26px}
+  .frame.game{height:72dvh;flex:none}
+  .frame video{max-height:70dvh}
+  .frame.image img{max-height:none}
+  .frame.image.zoom{height:70dvh}
+  #bubble{margin-right:10px;max-height:none;box-shadow:10px 10px 0 var(--c)}
+  #scroll{overflow:visible}
+  #close{position:fixed;right:16px;top:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  #panel{transition:none}
+  #bubble::before,#bubble::after{animation:none}
+}
